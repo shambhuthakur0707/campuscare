@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: campus, POSTGRES_PASSWORD: campus, POSTGRES_DB: campuscare}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]
+  qdrant:
+    image: qdrant/qdrant
+    ports: ["127.0.0.1:6333:6333"]
+    volumes: ["qdrant:/qdrant/storage"]
+  backend:
+    build: ./backend
+    environment: &env
+      DATABASE_URL: postgresql+psycopg://campus:campus@postgres:5432/campuscare
+      REDIS_URL: redis://redis:6379/0
+      QDRANT_URL: http://qdrant:6333
+      SUPERVISOR_API_KEY: ${SUPERVISOR_API_KEY:-}
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: [postgres, redis, qdrant]
+  worker:
+    build: ./backend
+    command: celery -A app.services.notification_service.celery_app worker --loglevel=info
+    environment: *env
+    depends_on: [redis]
+  student-portal:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    volumes: ["./frontend/student-portal:/app", "/app/node_modules"]
+    ports: ["127.0.0.1:3000:3000"]
+  technician-desk:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    volumes: ["./frontend/technician-desk:/app", "/app/node_modules"]
+    ports: ["127.0.0.1:3001:3001"]
+  supervisor-center:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    volumes: ["./frontend/supervisor-center:/app", "/app/node_modules"]
+    ports: ["127.0.0.1:3002:3002"]
+volumes:
+  pgdata:
+  qdrant:
